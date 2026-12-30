@@ -23,6 +23,7 @@ const userController = require.main.require('./src/controllers/user');
 const routeHelpers = require.main.require('./src/routes/helpers');
 
 const async = require('async');
+const regionalStrategy = require('./regional-strategy');
 
 const passport = require.main.require('passport');
 const nconf = require.main.require('nconf');
@@ -166,7 +167,7 @@ OAuth.getStrategy = function (strategies, callback) {
 
 		opts.passReqToCallback = true;
 
-		passport.use(constants.name, new passportOAuth(opts, async (req, token, secret, profile, done) => {
+		const verify = async (req, token, secret, profile, done) => {
 			const user = await OAuth.login({
 				oAuthid: profile.id,
 				handle: profile.displayName,
@@ -176,7 +177,13 @@ OAuth.getStrategy = function (strategies, callback) {
 
 			authenticationController.onSuccessfulLogin(req, user.uid);
 			done(null, user);
-		}));
+		};
+
+		const regions = (process.env.FAF_REGIONS || '').split(',').filter(Boolean);
+		const strategy = constants.type === 'oauth2' ?
+			regionalStrategy(passportOAuth, opts, verify, process.env.FAF_DOMAIN, regions) :
+			new passportOAuth(opts, verify);
+		passport.use(constants.name, strategy);
 
 		strategies.push({
 			name: constants.name,
